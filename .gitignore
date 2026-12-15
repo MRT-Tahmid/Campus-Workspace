@@ -1,0 +1,14 @@
+node_modules/
+dist/
+
+# Real environment files must never be committed
+.env
+.env.*
+!.env.example
+
+# Firebase CLI / emulator output
+.firebase/
+*-debug.log
+
+.vercel/
+.DS_Store

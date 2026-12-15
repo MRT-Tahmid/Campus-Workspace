@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in, email verified, and the email is ac.bd or a subdomain of ac.bd
+    function isVerifiedStudent() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('^[^@]+@([a-z0-9-]+[.])*ac[.]bd$');
+    }
+
+    // The stored document belongs to the person making the request
+    function isOwner() {
+      return resource.data.userId == request.auth.uid;
+    }
+
+    // Exactly the four required fields, with the right types and sizes
+    function isValidNote(note) {
+      return note.keys().hasAll(['title', 'content', 'userId', 'createdAt'])
+        && note.keys().hasOnly(['title', 'content', 'userId', 'createdAt'])
+        && note.title is string
+        && note.title.trim().size() > 0
+        && note.title.size() <= 120
+        && note.content is string
+        && note.content.trim().size() > 0
+        && note.content.size() <= 5000
+        && note.userId is string
+        && note.createdAt is timestamp;
+    }
+
+    match /notes/{noteId} {
+      // Rules are not filters: a list query must itself filter by userId
+      allow read: if isVerifiedStudent() && isOwner();
+
+      allow create: if isVerifiedStudent()
+        && isValidNote(request.resource.data)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt == request.time;   // serverTimestamp() only
+
+      allow update: if isVerifiedStudent()
+        && isOwner()
+        && isValidNote(request.resource.data)
+        && request.resource.data.userId == resource.data.userId          // owner cannot change
+        && request.resource.data.createdAt == resource.data.createdAt;   // creation time cannot change
+
+      allow delete: if isVerifiedStudent() && isOwner();
+    }
+
+    // Every other path is denied because no rule allows it
+  }
+}
